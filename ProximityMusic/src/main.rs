@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 mod discovery;
+mod download;
 mod installer;
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};

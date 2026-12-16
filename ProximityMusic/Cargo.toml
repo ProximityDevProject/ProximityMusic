@@ -1,6 +1,6 @@
 [package]
 name = "proximity-music"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2021"
 
 [dependencies]
@@ -9,6 +9,7 @@ image = {version="0.25",default-features=false,features=["png"]}
 serde_json="1"
 sha2="0.10"
 anyhow="1"
+tempfile="3"
 [target.'cfg(windows)'.dependencies]
 rfd={version="0.15",default-features=false}
 winreg="0.55"

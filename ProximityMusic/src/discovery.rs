@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-// The 0.2 and 0.3 installers ship the same renderer.
+// The 0.2 through 0.4 installers ship the same renderer.
 const MOD: &str = "7fb01876d54b85da3df3f4c580dd4cbc5312211abc2b62d87e0773bdfd665c5b";
 pub const BACKUP: &str = "app.asar.proximity-5.131.0.bak";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +181,18 @@ fn registered(dirs: &mut Vec<PathBuf>) {
                 if let Ok(s) = key.get_value::<String, _>("InstallLocation") {
                     dirs.push(s.trim_matches('"').into())
                 }
+                if let Ok(s) = key.get_value::<String, _>("UninstallString") {
+                    if let Some(exe) = s
+                        .trim()
+                        .strip_prefix('"')
+                        .and_then(|v| v.split_once('"'))
+                        .map(|(exe, _)| exe)
+                    {
+                        if let Some(dir) = Path::new(exe).parent() {
+                            dirs.push(dir.to_owned());
+                        }
+                    }
+                }
                 if let Ok(s) = key.get_value::<String, _>("DisplayIcon") {
                     let exe = s.split(',').next().unwrap_or("").trim_matches('"');
                     if let Some(p) = Path::new(exe).parent() {
@@ -191,7 +203,77 @@ fn registered(dirs: &mut Vec<PathBuf>) {
         }
     }
 }
-pub fn scan(manual: &[PathBuf]) -> Vec<Client> {
+pub struct Scan {
+    pub clients: Vec<Client>,
+    pub folders: Vec<PathBuf>,
+}
+impl Scan {
+    pub fn needs_client(&self) -> bool {
+        self.clients
+            .iter()
+            .all(|c| matches!(c.kind, Kind::OtherMod | Kind::Damaged | Kind::Unknown))
+    }
+}
+pub fn appdata(local: bool) -> Option<PathBuf> {
+    let (key, suffix) = if local {
+        ("LOCALAPPDATA", "AppData/Local")
+    } else {
+        ("APPDATA", "AppData/Roaming")
+    };
+    std::env::var_os(key)
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("USERPROFILE").map(|p| PathBuf::from(p).join(suffix)))
+}
+fn special(roaming: Option<PathBuf>, local: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for (base, names) in [
+        (roaming, ["YandexMusic", "YandexMusicMod"]),
+        (local, ["yandexmusic-updater", "yandexmusicmod-updater"]),
+    ] {
+        if let Some(base) = base {
+            for name in names {
+                let p = base.join(name);
+                if p.is_dir() {
+                    paths.push(p)
+                }
+            }
+        }
+    }
+    paths
+}
+// Inspect installation layouts only. Do not descend into browser/profile data.
+fn layouts(root: &Path, depth: u8, dirs: &mut Vec<PathBuf>) {
+    dirs.push(root.to_owned());
+    if depth == 0 {
+        return;
+    }
+    for entry in fs::read_dir(root).into_iter().flatten().flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let s = entry.file_name().to_string_lossy().to_lowercase();
+        if likely(&s)
+            || matches!(
+                s.as_str(),
+                "app"
+                    | "application"
+                    | "pending"
+                    | "current"
+                    | "programs"
+                    | "client"
+                    | "install"
+                    | "win-unpacked"
+                    | "unpacked"
+            )
+            || s.starts_with("app-")
+            || s.split('.').all(|v| v.parse::<u32>().is_ok())
+        {
+            layouts(&entry.path(), depth - 1, dirs);
+        }
+    }
+}
+pub fn scan(manual: &[PathBuf]) -> Scan {
     let mut dirs = manual.to_vec();
     #[cfg(windows)]
     registered(&mut dirs);
@@ -203,7 +285,12 @@ pub fn scan(manual: &[PathBuf]) -> Vec<Client> {
         "APPDATA",
     ] {
         if let Some(base) = std::env::var_os(key).map(PathBuf::from) {
-            for root in [base.join("Programs"), base] {
+            for root in [
+                base.join("Programs/Yandex"),
+                base.join("Yandex"),
+                base.join("Programs"),
+                base,
+            ] {
                 for child in fs::read_dir(root).into_iter().flatten().flatten() {
                     if likely(&child.file_name().to_string_lossy()) {
                         dirs.push(child.path());
@@ -212,7 +299,20 @@ pub fn scan(manual: &[PathBuf]) -> Vec<Client> {
             }
         }
     }
-    collect(dirs, manual)
+    let folders = special(appdata(false), appdata(true));
+    dirs.extend(folders.iter().cloned());
+    dirs.sort();
+    dirs.dedup();
+    let mut expanded = vec![];
+    for dir in dirs {
+        if dir.is_absolute() {
+            layouts(&dir, 3, &mut expanded)
+        }
+    }
+    Scan {
+        clients: collect(expanded, manual),
+        folders,
+    }
 }
 fn collect(dirs: Vec<PathBuf>, manual: &[PathBuf]) -> Vec<Client> {
     let mut seen = std::collections::HashSet::new();
@@ -255,6 +355,37 @@ fn collect(dirs: Vec<PathBuf>, manual: &[PathBuf]) -> Vec<Client> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn four_appdata_locations() {
+        let root = tempfile::tempdir().unwrap();
+        let roaming = root.path().join("OneGameForWin/AppData/Roaming");
+        let local = root.path().join("OneGameForWin/AppData/Local");
+        for dir in [
+            roaming.join("YandexMusic"),
+            roaming.join("YandexMusicMod"),
+            local.join("yandexmusic-updater"),
+            local.join("yandexmusicmod-updater"),
+        ] {
+            fs::create_dir_all(&dir).unwrap();
+        }
+        let folders = special(Some(roaming), Some(local));
+        assert_eq!(folders.len(), 4);
+        assert!(collect(folders.clone(), &[]).is_empty());
+        let mut dirs = vec![];
+        for dir in &folders {
+            let app = dir.join("pending/app-5.130.0/resources/app");
+            fs::create_dir_all(&app).unwrap();
+            fs::write(app.join("package.json"), r#"{"name":"YandexMusicMod"}"#).unwrap();
+            layouts(dir, 3, &mut dirs);
+        }
+        let scan = Scan {
+            clients: collect(dirs, &[]),
+            folders,
+        };
+        assert_eq!(scan.clients.len(), 4);
+        assert!(scan.clients.iter().all(|c| c.kind == Kind::OtherMod));
+        assert!(scan.needs_client());
+    }
     #[test]
     fn similar_names_do_not_grant_write_access() {
         assert!(likely("Яндекс Музыка"));
