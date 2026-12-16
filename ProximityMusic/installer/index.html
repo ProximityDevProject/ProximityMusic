@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; object-src 'none'; base-uri 'none'"
+    />
+    <title>ProximityMusic • Установщик</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg viewBox="0 0 32 32">
+          <g
+            stroke="currentColor"
+            fill="none"
+            stroke-width="2.1"
+            transform="rotate(-32 16 16)"
+          >
+            <circle cx="16" cy="16" r="10" />
+            <ellipse cx="16" cy="16" rx="17" ry="3.6" />
+          </g></svg
+        >ProximityMusic
+      </div>
+      <img src="../icon.png" alt="" />
+      <div class="caption">
+        <small>PROXIMITY / MUSIC</small>
+        <h2>Звучит по-своему.</h2>
+        <p>Чёрная тема, новые шрифты<br />и оформление плеера</p>
+      </div>
+      <div class="meta"><span>v0.5.0</span><span>Windows x64</span></div>
+    </aside>
+    <main>
+      <header>
+        <h1>Установка мода</h1>
+        <span class="badge">Яндекс Музыка 5.131.0</span>
+      </header>
+      <nav>
+        <button id="existing">Мои клиенты</button
+        ><button id="fresh">Новая копия</button>
+      </nav>
+      <section id="local">
+        <div class="row">
+          <strong id="found">Поиск клиентов</strong
+          ><button class="link" data-op="scan">↻　Обновить</button>
+        </div>
+        <div id="list"></div>
+        <div class="row">
+          <button data-op="manual" class="link">+　Выбрать файл .exe</button
+          ><button id="folders" class="link muted">Папки AppData</button>
+        </div>
+      </section>
+      <section id="new" hidden>
+        <div class="row">
+          <strong>01　Дистрибутив Яндекса</strong
+          ><button data-op="source" class="link">Открыть файл</button>
+        </div>
+        <div class="box">
+          <div>
+            <b id="file">Яндекс Музыка • x64</b>
+            <p id="fileInfo">110,4 МБ с сервера Яндекса</p>
+          </div>
+          <button data-op="download" class="secondary">↓　Скачать</button>
+        </div>
+        <div class="row">
+          <strong>02　Папка установки</strong
+          ><button data-op="target" class="link">Изменить</button>
+        </div>
+        <div class="box">
+          <div>
+            <b id="target">Выберите папку</b>
+            <p>Новая папка ProximityMusic • требуется 650 МБ</p>
+          </div>
+        </div>
+      </section>
+      <footer>
+        <div id="status" role="status" aria-live="polite">
+          <div class="row">
+            <strong id="title">Подготовка</strong><span id="percent"></span>
+          </div>
+          <progress id="progress" max="100" hidden></progress>
+          <p id="detail"></p>
+        </div>
+        <div class="actions">
+          <button id="log" class="secondary">Журнал</button
+          ><button id="cancel" class="secondary" hidden>Отменить</button
+          ><button id="open" class="secondary" data-op="open" hidden>
+            Папка</button
+          ><button id="go" class="primary" disabled>Установить мод</button>
+        </div>
+      </footer>
+    </main>
+    <dialog>
+      <div class="row">
+        <h2 id="modalTitle"></h2>
+        <button class="secondary" id="close">Закрыть</button>
+      </div>
+      <pre></pre>
+    </dialog>
+    <script src="app.js"></script>
+  </body>
+</html>
