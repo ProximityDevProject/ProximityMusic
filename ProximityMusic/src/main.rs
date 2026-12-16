@@ -1,4 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
+mod discovery;
+mod installer;
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -82,7 +84,7 @@ fn install(path: &Path, restore: bool) -> Result<()> {
         path.file_name().is_some_and(|n| n == "app.asar") && !path.is_symlink(),
         "Выберите resources/app.asar"
     );
-    let backup = path.with_file_name("app.asar.proximity-5.131.0.bak");
+    let backup = path.with_file_name(discovery::BACKUP);
     let temp = path.with_file_name("app.asar.proximity.tmp");
     let current = fs::read(path)?;
     let output = if restore {
@@ -116,43 +118,15 @@ fn install(path: &Path, restore: bool) -> Result<()> {
     result
 }
 
-#[cfg(windows)]
-fn main() {
-    use rfd::{MessageButtons, MessageDialog as Dialog, MessageDialogResult as Answer};
-    let dialog = || Dialog::new().set_title("ProximityMusic  •  5.131.0 x64");
-    let action=dialog().set_description("Закройте Яндекс Музыку, включая значок в трее. Да — установить мод. Нет — восстановить оригинал. Затем укажите Яндекс Музыка.exe. Мод меняет resources/app.asar и сохраняет оригинал рядом.").set_buttons(MessageButtons::YesNoCancel).show();
-    let restore = match action {
-        Answer::Yes => false,
-        Answer::No => true,
-        _ => return,
-    };
-    let mut picker = rfd::FileDialog::new()
-        .set_title("Выберите Яндекс Музыка.exe")
-        .add_filter("Яндекс Музыка", &["exe"]);
-    if let Some(dir) = std::env::var_os("LOCALAPPDATA") {
-        picker = picker.set_directory(Path::new(&dir).join("Programs"));
-    }
-    if let Some(exe) = picker.pick_file() {
-        let path = exe.with_file_name("resources").join("app.asar");
-        let msg = match install(&path, restore) {
-            Ok(()) if restore => "Оригинал восстановлен.".into(),
-            Ok(()) => {
-                "Мод установлен. Запустите Яндекс Музыку обычным способом. Настройки — Alt+M."
-                    .into()
-            }
-            Err(e) => format!("{}\n{e:#}", path.display()),
-        };
-        dialog().set_description(msg).show();
-    }
-}
-#[cfg(not(windows))]
 fn main() -> Result<()> {
-    let args: Vec<_> = std::env::args().collect();
-    ensure!(
-        args.len() == 3 && matches!(args[1].as_str(), "install" | "restore"),
-        "install|restore path/to/app.asar"
-    );
-    install(Path::new(&args[2]), args[1] == "restore")
+    #[cfg(not(windows))]
+    {
+        let args: Vec<_> = std::env::args().collect();
+        if args.len() == 3 && matches!(args[1].as_str(), "install" | "restore") {
+            return install(Path::new(&args[2]), args[1] == "restore");
+        }
+    }
+    installer::run().map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 #[cfg(test)]
