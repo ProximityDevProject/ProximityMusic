@@ -45,38 +45,66 @@ function info() {
       "Клиент не найден",
       "Укажите установленную программу или создайте новую копию.",
     );
-  else if (c.action === "patch")
+  else if (c.action === "repair")
     status(
-      "Можно установить мод",
-      "Закройте Яндекс Музыку в трее. Сначала сохраним резервную копию.",
+      "Нужно исправить установку",
+      "Оригинальный EXE несовместим с изменённым архивом. «Исправить» вернёт оригинал и создаст отдельный мод.",
     );
-  else if (c.action === "restore")
+  else if (c.kind === "ProximityMusic • нет копии")
     status(
-      "Мод установлен",
-      "Откройте настройки через Alt+M. При восстановлении вернётся исходный архив.",
+      "Нет проверенной резервной копии",
+      "Восстановление недоступно. На вкладке «Новая копия» выберите другую папку.",
+    );
+  else if (c.player)
+    status(
+      "ProximityMusic",
+      "Запуск • ProximityPlayer.exe. У мода отдельный профиль. Настройки — Alt+M.",
+    );
+  else if (c.action === "build")
+    status(
+      "Оригинал проверен",
+      "Можно запустить Яндекс Музыку или создать мод в отдельной подпапке.",
+    );
+  else if (c.kind.startsWith("Яндекс Музыка • оригинал"))
+    status(
+      "Оригинал восстановлен",
+      "Для запуска мода выберите ProximityMusic в списке выше.",
+    );
+  else if (c.exe)
+    status(
+      "Отдельный клиент",
+      c.exe + " • Доступны проверка и запуск без изменения файлов.",
     );
   else
     status(
-      "Изменения заблокированы",
-      "Эта сборка не подходит для установки. Можно создать новую копию.",
+      "Запуск недоступен",
+      "Проверьте папку клиента и укажите EXE вручную.",
     );
 }
 function controls() {
   document
     .querySelectorAll("button[data-op],nav button,.client")
     .forEach((el) => (el.disabled = busy));
-  $("open").hidden = fresh || !clients.length;
-  const c = clients[selected];
-  $("go").disabled = busy || (fresh ? !(source && target) : !!c && !c.action);
+  const c = clients[selected],
+    local = !fresh && !!c;
+  $("open").hidden = $("check").hidden = !local;
+  $("launch").hidden =
+    !local ||
+    !c.exe ||
+    c.action === "repair" ||
+    c.kind === "ProximityMusic • нет копии";
+  $("go").disabled = busy || (fresh && !(source && target));
+  $("go").hidden = local && !c.action;
+  $("go").className = local && !$("launch").hidden ? "secondary" : "primary";
   $("go").textContent = busy
     ? "Выполняется…"
     : fresh
       ? "Создать копию с модом"
       : !c
         ? "Новая копия"
-        : c.action === "restore"
-          ? "Восстановить оригинал"
-          : "Установить мод";
+        : c.action === "repair"
+          ? "Исправить"
+          : "Создать мод";
 }
 function render() {
   $("local").hidden = fresh;
@@ -103,6 +131,8 @@ function render() {
     };
     $("list").append(b);
   });
+  if (!fresh)
+    $("list").querySelector(".active")?.scrollIntoView({ block: "nearest" });
   $("target").textContent = target || "Выберите папку";
   $("target").title = target;
   $("file").textContent = source
@@ -147,6 +177,7 @@ async function run(op) {
     source = result.source;
     target = result.target;
     render();
+
     if (result.message)
       status(op === "manual" ? "Проверьте путь" : "Готово", result.message);
     else info();
@@ -179,12 +210,29 @@ document
   .forEach((b) => (b.onclick = () => run(b.dataset.op)));
 const dialog = document.querySelector("dialog");
 function modal(title, text) {
+  $("copy").textContent = "Копировать";
   $("modalTitle").textContent = title;
   dialog.querySelector("pre").textContent = text;
   dialog.showModal();
 }
 $("folders").onclick = () =>
   modal("Профили и кэш", profiles.join("\n") || "Папки AppData не найдены.");
-$("log").onclick = () => modal("Журнал операций", history.join("\n"));
+$("log").onclick = async () => {
+  const data = busy ? null : await music.run("logs", selected);
+  modal(
+    "Журнал",
+    history.slice(-20).join("\n") + "\n\n" + (data?.journal || ""),
+  );
+};
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(
+      dialog.querySelector("pre").textContent,
+    );
+    $("copy").textContent = "Скопировано";
+  } catch {
+    $("copy").textContent = "Выделите текст";
+  }
+};
 $("close").onclick = () => dialog.close();
 run("scan");

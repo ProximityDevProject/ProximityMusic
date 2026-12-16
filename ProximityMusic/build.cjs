@@ -1,6 +1,11 @@
 const esbuild = require("esbuild");
 esbuild.buildSync({
-  entryPoints: ["src/main.ts", "src/preload.ts", "src/core.ts"],
+  entryPoints: [
+    "src/main.ts",
+    "src/preload.ts",
+    "src/core.ts",
+    "src/launch.ts",
+  ],
   outdir: "dist",
   outExtension: { ".js": ".cjs" },
   bundle: true,

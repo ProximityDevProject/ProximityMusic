@@ -1,0 +1,18 @@
+{
+  "chrome_100_percent.pak": "0d27d5591c72721ce399133e104114aa802caf3070814570ad205987a51a8ff7",
+  "chrome_200_percent.pak": "fa1fce57396b3e21776659e50fb1c12fd4c010c9f56f161be6f4437207d21241",
+  "d3dcompiler_47.dll": "289767b49dc8525bce262ea06fee4ef9fced2e131a55b25654ce871c1f0498b2",
+  "electron.exe": "8cb3d3467708ed15f988b1202f5448e8d961acceb74f436f466355becb856974",
+  "ffmpeg.dll": "0d21de0f4497f126b9aad67c57b045225185c70aad2308a25db01d6086e4d5a7",
+  "icudtl.dat": "5070de99fbd8a48378543511fb7a072f85bf36f94b4f4e1d420d54be1435d6f1",
+  "libEGL.dll": "dfd53ccbfce55510f2afdb52703037452370eb5bdf33143829a8b06253015625",
+  "libGLESv2.dll": "b348ceedd275843cbe344a29dd8550b18e5d433abff695cdf5658470c1e71c67",
+  "resources.pak": "99dc7b1c7c232f396b019d351cded715e585f8c053c378e9ba6c28669054eda6",
+  "snapshot_blob.bin": "9a10e7b6d4a4a19e9e825217b2eaab2e47df86fe85a70e74e6f660c89ddb0fb6",
+  "v8_context_snapshot.bin": "546db668f31be13f2a70cb2282f8073a88ad51be77eef468e1ad7a9450738da6",
+  "vk_swiftshader.dll": "c753107d8827525306b83d3c35da988b0954caebc4ab806d4ca6f27b7a0d8bdf",
+  "vk_swiftshader_icd.json": "32d83ff113fef532a9f97e0d2831f8656628ab1c99e9060f0332b1532839afd9",
+  "vulkan-1.dll": "40e39b8cd62c3292f7c5ad6a2d863f6e3bd3d2c0b1b3a2a0e4d41a61d2a8f758",
+  "locales/en-US.pak": "185fdd6a77aa2d6a9aeb63dc0cdabefdae38bfffb759c3d0401947cc8fcde6d1",
+  "locales/ru.pak": "34e6cde5d0d91dbbf749e354c81102d3e78a1477b0053c56bbb8cdfb4637c995"
+}

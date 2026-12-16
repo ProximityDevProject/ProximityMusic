@@ -26,7 +26,7 @@
   panel.id = "pm-settings";
   panel.setAttribute("aria-label", "ProximityMusic");
   panel.innerHTML = `
-    <header><img src="/proximity/icon.png" alt=""><div><strong>ProximityMusic</strong><small>v0.5.0 • Alt + M</small></div></header>
+    <header><img src="/proximity/icon.png" alt=""><div><strong>ProximityMusic</strong><small>v0.6.0 • Alt + M</small></div></header>
     <label>Чёрная тема<input type="checkbox" name="theme"></label>
     <label>Скругление <output></output><input type="range" min="0" max="24" name="radius"></label>
     <label>Шрифт<select name="font"><option value="">Стандартный</option><option>Segoe UI</option><option>Arial</option><option>Verdana</option><option>Consolas</option></select></label>

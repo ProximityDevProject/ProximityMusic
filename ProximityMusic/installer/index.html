@@ -30,11 +30,11 @@
         <h2>Звучит по-своему.</h2>
         <p>Чёрная тема, новые шрифты<br />и оформление плеера</p>
       </div>
-      <div class="meta"><span>v0.5.0</span><span>Windows x64</span></div>
+      <div class="meta"><span>v0.6.0</span><span>Windows x64</span></div>
     </aside>
     <main>
       <header>
-        <h1>Установка мода</h1>
+        <h1>Клиенты и моды</h1>
         <span class="badge">Яндекс Музыка 5.131.0</span>
       </header>
       <nav>
@@ -71,7 +71,7 @@
         <div class="box">
           <div>
             <b id="target">Выберите папку</b>
-            <p>Новая папка ProximityMusic • требуется 650 МБ</p>
+            <p>Новая папка ProximityMusic • требуется 950 МБ</p>
           </div>
         </div>
       </section>
@@ -88,14 +88,21 @@
           ><button id="cancel" class="secondary" hidden>Отменить</button
           ><button id="open" class="secondary" data-op="open" hidden>
             Папка</button
-          ><button id="go" class="primary" disabled>Установить мод</button>
+          ><button id="check" class="secondary" data-op="check" hidden>
+            Проверить
+          </button>
+          <button id="launch" data-op="launch" class="primary" hidden>
+            Запустить
+          </button>
+          <button id="go" class="primary" disabled>Установить мод</button>
         </div>
       </footer>
     </main>
     <dialog>
       <div class="row">
         <h2 id="modalTitle"></h2>
-        <button class="secondary" id="close">Закрыть</button>
+        <button class="secondary" id="copy">Копировать</button
+        ><button class="secondary" id="close">Закрыть</button>
       </div>
       <pre></pre>
     </dialog>

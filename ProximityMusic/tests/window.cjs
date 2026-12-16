@@ -47,11 +47,38 @@ const path = require("node:path");
       () => document.querySelector("#title").textContent === "Отменено",
     );
     await w.click("#log");
+    await w.locator("dialog[open]").waitFor();
     assert.match(await w.locator("pre").innerText(), /Скачиваем Яндекс Музыку/);
     assert.equal(
       (await fs.readdir(root)).some((x) => x.endsWith(".part")),
       false,
     );
+    if (process.platform === "linux") {
+      await w.click("#close");
+      const dir = path.join(root, "INST", "YandexMusicMod");
+      await fs.mkdir(dir, { recursive: true });
+      const exe = path.join(dir, "Яндекс Музыка.exe");
+      await fs.writeFile(exe, "#!/bin/sh\nexit 23\n", { mode: 0o700 });
+      await app.evaluate(({ dialog }, exe) => {
+        dialog.showOpenDialog = async () => ({ filePaths: [exe] });
+        dialog.showMessageBox = async () => ({ response: 1 });
+      }, exe);
+      await w.click("#existing");
+      await w.click("[data-op=manual]");
+      await w.locator(".client.active").filter({ hasText: dir }).waitFor();
+      await w.click("#launch");
+      await w.waitForFunction(() =>
+        document.querySelector("#detail").innerText.includes("0x00000017"),
+      );
+      await w.click("#log");
+      await w.locator("dialog[open]").waitFor();
+      assert.match(await w.locator("pre").innerText(), /0x00000017/);
+      assert.match(
+        await fs.readFile(path.join(root, "launcher.log"), "utf8"),
+        /завершение 23/,
+      );
+      console.log("External client selection, immediate exit and journal OK");
+    }
     console.log(
       "Scan offline, explicit download, 1% progress, cancellation, log and cleanup OK",
     );

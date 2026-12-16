@@ -1,5 +1,13 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
-import { join, dirname } from "node:path";
+import { diagnose, runProcess } from "./launch";
+import {
+  appendFileSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  existsSync,
+} from "node:fs";
+import { join, dirname, basename } from "node:path";
 import { readFile, writeFile } from "node:fs/promises";
 import { scan, download, change, install, verified, type Client } from "./core";
 let win: BrowserWindow,
@@ -10,7 +18,36 @@ let parent = "",
   clients: Client[] = [],
   extra: string[] = [];
 const stored = () => join(app.getPath("userData"), "locations.json");
+const logFile = () => join(app.getPath("userData"), "launcher.log");
+const playerLog = () =>
+  join(app.getPath("appData"), "ProximityPlayer", "proximity-startup.log");
+const recent: string[] = [];
+function log(message: string) {
+  const entry =
+    new Date().toISOString() +
+    "  " +
+    message.replace(/[\r\n]+/g, " ").slice(0, 1200);
+  recent.push(entry);
+  if (recent.length > 150) recent.shift();
+  try {
+    const path = logFile();
+    if (existsSync(path) && statSync(path).size > 512 * 1024)
+      renameSync(path, path + ".old");
+    appendFileSync(path, entry + "\n");
+  } catch {
+    /* Keep the in-memory log available if disk access fails. */
+  }
+}
+function tail(path: string) {
+  try {
+    return readFileSync(path, "utf8").trim().split("\n").slice(-100).join("\n");
+  } catch {
+    return "";
+  }
+}
 function progress(title: string, percent?: number, detail?: string) {
+  if (percent === undefined || percent === 100)
+    log(title + (detail ? " • " + detail : ""));
   if (!win.isDestroyed()) {
     win.webContents.send("status", { title, percent, detail });
     win.setProgressBar(percent == null ? 2 : percent / 100);
@@ -24,6 +61,9 @@ async function refresh() {
   progress("Ищем Яндекс Музыку");
   const data = await scan(extra);
   clients = data.clients;
+  log("Клиентов найдено: " + clients.length);
+  for (const c of clients)
+    log([c.kind, c.dir, c.exe || "EXE не найден"].join(" • "));
   return data;
 }
 async function folder(title: string, defaultPath: string) {
@@ -50,18 +90,58 @@ async function execute(op: string, index: number) {
     focus = "";
   const client = clients[index];
   switch (op) {
+    case "logs":
+      return {
+        journal: [
+          logFile(),
+          tail(logFile()) || recent.join("\n"),
+          "ProximityPlayer",
+          tail(playerLog()) || "Нет записей",
+        ].join("\n"),
+      };
+    case "check":
+    case "launch": {
+      if (!client) throw Error("Выберите клиент.");
+      focus = client.dir;
+      progress("Проверяем файлы клиента");
+      message = await diagnose(client, log);
+      if (op === "check" || client.action === "repair") break;
+      const path = join(client.dir, client.exe!);
+      if (
+        !client.player &&
+        !(await confirm(
+          "Запустить выбранный клиент?",
+          path +
+            "\nЗапускайте только знакомое приложение. Файлы этой сборки не меняются.",
+        ))
+      )
+        return;
+      progress(
+        client.player
+          ? "Ждём подтверждения от мода"
+          : "Проверяем запуск процесса",
+      );
+      message = await runProcess(
+        path,
+        client.dir,
+        log,
+        client.player ? playerLog() : undefined,
+      );
+      break;
+    }
     case "scan":
+      focus = client?.dir || "";
       data = await refresh();
       break;
     case "manual": {
       const exe = await choose("Выберите установленную Яндекс Музыку");
       if (!exe) return;
       focus = dirname(exe);
-      await remember(focus);
+      await remember(exe);
       data = await refresh();
-      if (!clients.some((c) => c.dir === focus))
+      if (!clients.some((c) => c.dir === focus && c.exe === basename(exe)))
         message =
-          "В указанной папке нет клиента. Для дистрибутива используйте раздел «Новая копия».";
+          "Выбранный EXE не распознан как клиент. Проверьте путь в списке. Дистрибутив можно открыть в разделе «Новая копия».";
       break;
     }
     case "target": {
@@ -104,7 +184,7 @@ async function execute(op: string, index: number) {
         !(await confirm(
           "Создать отдельную копию с модом?",
           join(parent, "ProximityMusic") +
-            "\nПонадобится около 650 МБ свободного места.",
+            "\nПонадобится около 950 МБ свободного места.",
         ))
       )
         return;
@@ -118,30 +198,30 @@ async function execute(op: string, index: number) {
       );
       await remember(focus);
       data = await refresh();
-      message =
-        "Копия готова. Откройте папку и запустите «Яндекс Музыка.exe». Настройки — Alt+M.";
+      message = "Мод готов. Нажмите «Запустить». Настройки — Alt+M.";
       break;
     }
     case "apply": {
       if (!client?.action) throw Error("Выберите поддерживаемый клиент.");
-      const restore = client.action === "restore";
+      const repair = client.action === "repair";
       if (
         !(await confirm(
-          restore ? "Восстановить оригинал?" : "Установить мод?",
+          repair ? "Исправить установку 0.2–0.5?" : "Создать отдельный мод?",
           client.dir +
             "\nЗакройте Яндекс Музыку в трее. " +
-            (restore
-              ? "Будет возвращён архив из резервной копии."
-              : "Оригинальный архив сохранится рядом с app.asar."),
+            (repair
+              ? "Из проверенной резервной копии вернём оригинальный app.asar. "
+              : "") +
+            "Мод установится в подпапку ProximityPlayer. Для него будет создан отдельный профиль.",
         ))
       )
         return;
-      await change(client.dir, client.action, progress);
-      focus = client.dir;
+      focus = await change(client.dir, client.action, progress);
+      await remember(focus);
       data = await refresh();
-      message = restore
-        ? "Оригинальный архив восстановлен."
-        : "Мод установлен. Запустите клиент и нажмите Alt+M.";
+      message =
+        (repair ? "Оригинал восстановлен. " : "") +
+        "Выбран новый мод. Нажмите «Запустить».";
       break;
     }
     case "open": {
@@ -176,6 +256,14 @@ async function confirm(message: string, detail: string) {
 }
 app.whenReady().then(async () => {
   parent = app.getPath("documents");
+  log(
+    "Загрузчик " +
+      app.getVersion() +
+      " • " +
+      process.platform +
+      " " +
+      process.arch,
+  );
   try {
     const list = JSON.parse(await readFile(stored(), "utf8"));
     if (Array.isArray(list))
@@ -210,8 +298,11 @@ app.whenReady().then(async () => {
     if (busy) return;
     busy = true;
     try {
-      return await execute(op, index);
+      const result = await execute(op, index);
+      if (result && "message" in result && result.message) log(result.message);
+      return result;
     } catch (e: any) {
+      log("Ошибка • " + op + " • " + (e.code || e.name) + " • " + e.message);
       const friendly: Record<string, string> = {
         ENOENT: "Файл или папка не найдены. Повторите поиск.",
         EBUSY: "Закройте Яндекс Музыку в трее и повторите.",

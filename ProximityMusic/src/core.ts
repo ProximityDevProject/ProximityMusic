@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { spawn, execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile as asset } from "node:fs/promises";
+import runtimeFiles from "./runtime.json";
 import * as asar from "asar";
 const fs: typeof import("fs") = process.versions.electron
   ? require("original-fs")
@@ -23,7 +24,10 @@ export type Client = {
   dir: string;
   kind: string;
   version: string;
-  action: "patch" | "restore" | null;
+  action: "build" | "repair" | null;
+  exe?: string;
+  preferred?: string;
+  player?: boolean;
 };
 export function archive(dir: string) {
   return join(dir, "resources", "app.asar");
@@ -123,7 +127,70 @@ async function registry() {
   }
   return paths;
 }
-export async function inspect(dir: string): Promise<Client | null> {
+const playerExe = "ProximityPlayer.exe";
+export const knownRoots = [
+  String.raw`D:\INST\ProximityMusic(Yandex)\ProximityMusic`,
+  String.raw`D:\INST\YandexMusicMod`,
+];
+const executable =
+  /^(?:Яндекс[ _-]*Музыка|Yandex[ _-]*Music)(?:[ _-]*(?:mod|мод))?\.exe$/i;
+export async function inspect(
+  dir: string,
+  preferred?: string,
+): Promise<Client | null> {
+  const files = await f.readdir(dir, { withFileTypes: true }).catch(() => []);
+  const names = files.filter((x) => x.isFile()).map((x) => x.name);
+  const isPlayer = names.includes(playerExe);
+  const candidates = names.filter((name) => executable.test(name));
+  const other = names.filter(
+    (n) =>
+      /\.exe$/i.test(n) &&
+      !/unins|update|install|setup|crash|helper|elevate|notification|удал/i.test(
+        n,
+      ),
+  );
+  const fallback =
+    basename(dir).toLowerCase() === "yandexmusicmod" && other.length === 1
+      ? other[0]
+      : undefined;
+  const c = await identify(dir);
+  const external =
+    basename(dir).toLowerCase() === "yandexmusicmod" ||
+    c?.kind === "Yandex Music Mod";
+  const chosen =
+    preferred &&
+    other.includes(preferred) &&
+    (external || candidates.includes(preferred))
+      ? preferred
+      : undefined;
+  const exe = isPlayer
+    ? playerExe
+    : chosen ||
+      candidates.find((n) => /mod|мод/i.test(n)) ||
+      candidates[0] ||
+      fallback;
+  if (!c) {
+    if (!exe) return null;
+    return {
+      dir,
+      exe,
+      preferred: chosen,
+      kind:
+        basename(dir).toLowerCase() === "yandexmusicmod"
+          ? "Yandex Music Mod • только EXE"
+          : "Только EXE • проверьте папку",
+      version: "",
+      action: null,
+    };
+  }
+  if (isPlayer) {
+    if (c.player) return { ...c, exe };
+    return { ...c, kind: "Повреждённая копия ProximityMusic", action: null };
+  }
+  if (c.player) return { ...c, kind: "ProximityMusic • нет EXE", action: null };
+  return { ...c, exe, preferred: chosen };
+}
+async function identify(dir: string): Promise<Client | null> {
   const path = archive(dir),
     pkg = join(dir, "resources/app/package.json");
   if (!fs.existsSync(path) && !fs.existsSync(pkg)) return null;
@@ -140,27 +207,41 @@ export async function inspect(dir: string): Promise<Client | null> {
     const bak = join(dirname(path), backup);
     const ok = fs.existsSync(bak) && (await hash(bak)) === original;
     if (digest === original) {
+      if (fs.existsSync(join(dir, "ProximityPlayer", "proximity-client.json")))
+        return { ...c, version: "5.131.0", kind: "Яндекс Музыка • оригинал" };
       const conflict = fs.existsSync(bak) && !ok;
       return {
         ...c,
         version: "5.131.0",
         kind: conflict ? "Повреждена резервная копия" : "Яндекс Музыка",
-        action: conflict ? null : "patch",
+        action: conflict ? null : "build",
       };
     }
-    if (
-      digest === legacy ||
-      (digest ===
-        (await f
-          .readFile(path + ".proximity.sha256", "utf8")
-          .catch(() => "")) &&
-        packed)
-    ) {
+    const receipt =
+      packed &&
+      digest ===
+        (await f.readFile(path + ".proximity.sha256", "utf8").catch(() => ""));
+    if (receipt && fs.existsSync(join(dir, "proximity-client.json"))) {
+      const identity = JSON.parse(
+        await f.readFile(join(dir, "proximity-client.json"), "utf8"),
+      );
+      if (identity.name === "ProximityPlayer" && identity.archive === digest)
+        return {
+          ...c,
+          kind: "ProximityMusic",
+          player: true,
+          version: "5.131.0",
+          action: null,
+        };
+    }
+    if (digest === legacy || receipt) {
       return {
         ...c,
         version: "5.131.0",
-        kind: ok ? "ProximityMusic" : "ProximityMusic • нет копии",
-        action: ok ? "restore" : null,
+        kind: ok
+          ? "ProximityMusic • нужна миграция"
+          : "ProximityMusic • нет копии",
+        action: ok ? "repair" : null,
       };
     }
     asar.uncache(path);
@@ -187,7 +268,20 @@ export async function inspect(dir: string): Promise<Client | null> {
   return c;
 }
 export async function scan(extra: string[] = [], env = process.env) {
-  const roots = new Set([...extra, ...(await registry())]),
+  // Earlier versions stored directories. A manual selection now also remembers
+  // the exact executable when several clients share a folder.
+  const preferred = new Map<string, string>();
+  const locations = extra.map((path) => {
+    if (!/\.exe$/i.test(path)) return path;
+    const dir = dirname(path);
+    if (!preferred.has(dir)) preferred.set(dir, basename(path));
+    return dir;
+  });
+  const roots = new Set([
+      ...locations,
+      ...(process.platform === "win32" ? knownRoots : []),
+      ...(await registry()),
+    ]),
     profiles: string[] = [];
   for (const key of [
     "LOCALAPPDATA",
@@ -224,11 +318,12 @@ export async function scan(extra: string[] = [], env = process.env) {
     const key = (await f.realpath(p).catch(() => p)).toLowerCase();
     if (seen.has(key)) return;
     seen.add(key);
-    const c = await inspect(p);
+    const c = await inspect(p, preferred.get(p));
     if (c) clients.push(c);
     if (level < 3)
       for (const d of await dirs(p))
         if (
+          d.name === "ProximityPlayer" ||
           music.test(d.name) ||
           /^(pending|app|application|client|current|programs|install|unpacked|win-unpacked|app-.+|[\d.]+)$/i.test(
             d.name,
@@ -238,113 +333,210 @@ export async function scan(extra: string[] = [], env = process.env) {
   }
   for (const p of roots) await walk(p, 0);
   return {
-    clients: clients.sort((a, b) => Number(!!b.action) - Number(!!a.action)),
+    clients: clients.sort(
+      (a, b) =>
+        Number(!!b.player) - Number(!!a.player) ||
+        Number(!!b.action) - Number(!!a.action),
+    ),
     profiles,
   };
 }
 
-// Keep all work on the same volume. Only publish verified output.
+// The vendor EXE expects its own original archive. Build the mod as an
+// independent Electron application, never place a modified archive beside it.
+export async function checkRuntime(dir: string) {
+  for (const [name, digest] of Object.entries(runtimeFiles)) {
+    const path = join(dir, name === "electron.exe" ? playerExe : name);
+    if (!fs.existsSync(path) || (await hash(path)) !== digest)
+      throw Error("Отсутствует или повреждён файл " + basename(path));
+  }
+}
+async function copyRuntime(exe: string, dir: string, report: Report) {
+  const from = dirname(exe);
+  await f.mkdir(join(dir, "locales"), { recursive: true });
+  let n = 0;
+  const names = Object.keys(runtimeFiles);
+  for (const name of names) {
+    const main = name === "electron.exe";
+    await f.copyFile(
+      main ? exe : join(from, name),
+      join(dir, main ? playerExe : name),
+    );
+    report("Копируем Electron 38.2.2", Math.round((100 * ++n) / names.length));
+  }
+  for (const name of ["LICENSES.chromium.html", "LICENSE.electron.txt"]) {
+    const src = join(from, name);
+    await f.copyFile(
+      fs.existsSync(src) ? src : join(from, "LICENSE"),
+      join(dir, name),
+    );
+  }
+  report("Проверяем файлы Electron");
+  await checkRuntime(dir);
+}
 export async function change(
   dir: string,
-  action: "patch" | "restore",
+  action: "build" | "repair",
   report: Report,
+  runtime = process.execPath,
 ) {
-  const path = archive(dir),
-    base = dirname(path),
-    bak = join(base, backup);
-  report("Проверяем клиент и резервную копию");
-  const before = await hash(path);
-  if ((await inspect(dir))?.action !== action)
+  const c = await inspect(dir);
+  if (c?.action !== action)
     throw Error("Состояние клиента изменилось. Повторите поиск.");
-  const work = await f.mkdtemp(join(base, ".pm-"));
-  const output = join(work, "result.bin");
+  const path = archive(dir),
+    bak = join(dirname(path), backup);
+  const target = join(dir, "ProximityPlayer");
+  const before = await hash(path);
+  if (fs.existsSync(target))
+    throw Error(
+      "Папка ProximityPlayer уже существует. Выберите готовый мод в списке или переместите эту папку.",
+    );
+  const space = await f.statfs(dir);
+  if (space.bavail * space.bsize < 700000000)
+    throw Error("Для создания мода нужно 700 МБ свободного места.");
+  const work = await f.mkdtemp(join(dir, ".pm-"));
   try {
-    if (action === "restore") {
-      report("Восстанавливаем оригинал");
-      await f.copyFile(bak, output);
-      if ((await hash(output)) !== original)
-        throw Error("Резервная копия повреждена");
-    } else {
-      report("Создаём резервную копию");
-      if (!fs.existsSync(bak))
-        await f.copyFile(path, bak, fs.constants.COPYFILE_EXCL);
-      if ((await hash(bak)) !== original)
-        throw Error("Не удалось проверить резервную копию");
-      report("Распаковываем интерфейс");
-      const source = join(work, "source");
-      asar.uncache(bak);
-      asar.extractAll(bak, source);
-      const app = join(source, "app"),
-        mod = join(app, "proximity");
-      await f.mkdir(mod);
-      for (const name of ["ui/theme.css", "ui/settings.js", "icon.png"]) {
-        await f.writeFile(
-          join(mod, basename(name)),
-          await asset(join(__dirname, "..", name)),
-        );
-      }
-      const pages = (await f.readdir(app, { recursive: true })).filter(
-        (p) =>
-          p.endsWith(".html") &&
-          !["webview.html", "oauth.html"].includes(basename(p)),
-      );
-      if (pages.length !== 81)
-        throw Error("Структура Яндекс Музыки изменилась");
-      for (const [i, page] of pages.entries()) {
-        const p = join(app, page),
-          html = await f.readFile(p, "utf8");
-        if (!html.includes("</head>"))
-          throw Error("Не удалось обновить " + page);
-        await f.writeFile(
-          p,
-          html.replace(
-            "</head>",
-            '<link rel="stylesheet" href="/proximity/theme.css"><script defer src="/proximity/settings.js"></script></head>',
-          ),
-        );
-        report(
-          "Встраиваем интерфейс",
-          Math.round((100 * (i + 1)) / pages.length),
-          [i + 1, "из", pages.length, "страниц"].join(" "),
-        );
-      }
-      report("Собираем архив клиента");
-      // Avoid glob expansion in Windows folder names containing brackets.
-      const files = (await f.readdir(source, { recursive: true }))
-        .sort()
-        .map((p) => join(source, p));
-      await asar.createPackageFromFiles(source, output, files);
-      for (const page of pages)
-        if (
-          !asar
-            .extractFile(output, join("app", page))
-            .includes("/proximity/settings.js")
-        )
-          throw Error("Ошибка проверки " + page);
-      asar.uncache(output);
-      const receipt = join(work, "hash");
-      await f.writeFile(receipt, await hash(output));
-      await f.rename(receipt, path + ".proximity.sha256");
-    }
-    report("Сохраняем изменения");
+    const result = join(work, "result");
+    await buildClient(
+      action === "repair" ? bak : path,
+      result,
+      work,
+      runtime,
+      report,
+    );
     if ((await hash(path)) !== before)
-      throw Error("Клиент обновился. Повторите поиск.");
-    await f.rename(output, path);
-    asar.uncache(path);
+      throw Error("Клиент изменился. Повторите поиск.");
+    if (action === "repair") {
+      report("Возвращаем оригинальный архив Яндекс Музыки");
+      const copy = join(work, "original.bin");
+      await f.copyFile(bak, copy);
+      if ((await hash(copy)) !== original)
+        throw Error("Резервная копия повреждена");
+      if ((await hash(path)) !== before)
+        throw Error("Клиент изменился. Повторите поиск.");
+      await f.rename(copy, path);
+      asar.uncache(path);
+    }
+    await f.rename(result, target);
+    return target;
   } finally {
     await f.rm(work, { recursive: true, force: true });
   }
+}
+async function buildClient(
+  input: string,
+  result: string,
+  work: string,
+  runtime: string,
+  report: Report,
+) {
+  const output = archive(result);
+  await f.mkdir(dirname(output), { recursive: true });
+  const bak = join(work, "verified.bin");
+  await f.copyFile(input, bak);
+  if ((await hash(bak)) !== original)
+    throw Error("Требуется исходный архив версии 5.131.0");
+  await copyRuntime(runtime, result, report);
+  const assets = join(dirname(input), "assets");
+  if (!fs.existsSync(join(assets, "icon.ico")))
+    throw Error("Нет ресурсов клиента. Создайте новую копию из дистрибутива.");
+  await f.cp(assets, join(dirname(output), "assets"), {
+    recursive: true,
+    filter: (p) => !fs.lstatSync(p).isSymbolicLink(),
+  });
+  await f.writeFile(
+    join(dirname(output), "assets/icon.ico"),
+    await asset(join(__dirname, "../icon.ico")),
+  );
+  report("Распаковываем интерфейс");
+  const source = join(work, "source");
+  asar.uncache(bak);
+  asar.extractAll(bak, source);
+  const pkg = join(source, "package.json");
+  const meta = JSON.parse(await f.readFile(pkg, "utf8"));
+  if (meta.main !== "./index.js" || meta.name !== "YandexMusic")
+    throw Error("Неизвестная точка входа клиента");
+  await f.writeFile(
+    pkg,
+    JSON.stringify({
+      ...meta,
+      name: "ProximityPlayer",
+      productName: "ProximityPlayer",
+      main: "./startup.cjs",
+    }),
+  );
+  await f.writeFile(
+    join(source, "startup.cjs"),
+    await asset(join(__dirname, "../ui/startup.cjs")),
+  );
+  const app = join(source, "app"),
+    mod = join(app, "proximity");
+  await f.mkdir(mod);
+  for (const name of ["ui/theme.css", "ui/settings.js", "icon.png"]) {
+    await f.writeFile(
+      join(mod, basename(name)),
+      await asset(join(__dirname, "..", name)),
+    );
+  }
+  const pages = (await f.readdir(app, { recursive: true })).filter(
+    (p) =>
+      p.endsWith(".html") &&
+      !["webview.html", "oauth.html"].includes(basename(p)),
+  );
+  if (pages.length !== 81) throw Error("Структура Яндекс Музыки изменилась");
+  for (const [i, page] of pages.entries()) {
+    const p = join(app, page),
+      html = await f.readFile(p, "utf8");
+    if (!html.includes("</head>")) throw Error("Не удалось обновить " + page);
+    await f.writeFile(
+      p,
+      html.replace(
+        "</head>",
+        '<link rel="stylesheet" href="/proximity/theme.css"><script defer src="/proximity/settings.js"></script></head>',
+      ),
+    );
+    report(
+      "Встраиваем интерфейс",
+      Math.round((100 * (i + 1)) / pages.length),
+      [i + 1, "из", pages.length, "страниц"].join(" "),
+    );
+  }
+  report("Собираем архив клиента");
+  // Avoid glob expansion in Windows folder names containing brackets.
+  const files = (await f.readdir(source, { recursive: true }))
+    .sort()
+    .map((p) => join(source, p));
+  await asar.createPackageFromFiles(source, output, files);
+  for (const page of pages)
+    if (
+      !asar
+        .extractFile(output, join("app", page))
+        .includes("/proximity/settings.js")
+    )
+      throw Error("Ошибка проверки " + page);
+  asar.uncache(output);
+  const digest = await hash(output);
+  await f.writeFile(output + ".proximity.sha256", digest);
+  await f.writeFile(
+    join(result, "proximity-client.json"),
+    JSON.stringify({
+      name: "ProximityPlayer",
+      archive: digest,
+      version: "0.6.0",
+    }),
+  );
 }
 export async function install(
   source: string,
   parent: string,
   seven: string,
   report: Report,
+  runtime = process.execPath,
 ) {
   const target = join(parent, "ProximityMusic");
   const space = await f.statfs(parent);
-  if (space.bavail * space.bsize < 650000000)
-    throw Error("Для установки требуется 650 МБ свободного места.");
+  if (space.bavail * space.bsize < 950000000)
+    throw Error("Для установки требуется 950 МБ свободного места.");
   if (fs.existsSync(target))
     throw Error("Папка ProximityMusic уже существует. Выберите другую папку.");
   report("Проверяем дистрибутив Яндекса");
@@ -376,8 +568,9 @@ export async function install(
       (await hash(archive(work))) !== original
     )
       throw Error("Неполная распаковка клиента");
-    await change(work, "patch", report);
-    await f.rename(work, target);
+    const result = join(work, "result");
+    await buildClient(archive(work), result, work, runtime, report);
+    await f.rename(result, target);
     return target;
   } finally {
     await f.rm(work, { recursive: true, force: true });
