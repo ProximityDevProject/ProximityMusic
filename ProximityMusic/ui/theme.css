@@ -1,0 +1,253 @@
+/* Override the client's own palette at its theme boundaries. */
+html[data-pm="on"]
+  :is(
+    body,
+    [class*="Theme_"],
+    [class*="ym-"],
+    [class*="DefaultLayout_root"],
+    [class*="PlayerBar_root"],
+    [class*="FullscreenPlayerDesktop_root"]
+  ),
+html[data-pm="on"] {
+  color-scheme: dark;
+  --ym-background-color-primary-enabled-basic: #050506 !important;
+  --ym-background-color-primary-enabled-content: #0c0c0e !important;
+  --ym-background-color-primary-enabled-player: #111114 !important;
+  --ym-background-color-primary-enabled-header: #0c0c0e !important;
+  --ym-background-color-primary-enabled-menu: #080809 !important;
+  --ym-background-color-primary-enabled-popover: #19191c !important;
+  --ym-background-color-primary-enabled-tooltip: #29292c !important;
+  --ym-background-color-primary-enabled-vibe: #09090b !important;
+  --ym-controls-color-primary-default-enabled: #fff !important;
+  --ym-controls-color-primary-default-hovered: #dddde1 !important;
+  --ym-controls-color-primary-default-pressed: #bcbcc1 !important;
+  --ym-controls-color-primary-on_default-enabled: #090909 !important;
+  --ym-controls-color-primary-text-enabled: #fafafa !important;
+  --ym-controls-color-primary-text-hovered: #fff !important;
+  --ym-controls-color-primary-outline-selected_stroke: #fff !important;
+  --ym-controls-color-secondary-text-enabled: #b3b3ba !important;
+  --ym-controls-color-accent-default-enabled: #fff !important;
+  --ym-controls-color-accent-on_default-enabled: #000 !important;
+  --ym-slider-color-primary-progress: #fff !important;
+  --ym-slider-color-primary-enabled: #55555c !important;
+  --ym-surface-color-primary-enabled-list: #ffffff12 !important;
+  --ym-surface-color-primary-enabled-entity: #ffffff14 !important;
+  --ym-logo-color-primary-player: #fff !important;
+  --ym-logo-color-primary-variant: #fff !important;
+  --ym-logo-color-primary-text: #fff !important;
+  accent-color: #fff;
+  scrollbar-color: #45454c transparent;
+}
+html[data-pm="on"] [class*="NavbarDesktop_root__"] {
+  background: #080809 !important;
+  border-right: 1px solid #ffffff0f;
+}
+html[data-pm="on"] [class*="PlayerBar_root__"] {
+  background: #111114 !important;
+  box-shadow:
+    inset 0 1px #ffffff18,
+    0 -10px 35px #0003;
+  border-radius: var(--pm-radius);
+}
+html[data-pm="on"]
+  :is(
+    [class*="CommonTrack_root__"],
+    [class*="AlbumCard_root__"],
+    [class*="PlaylistCard_root__"],
+    [class*="ArtistCard_root__"],
+    [class*="TrackCard_root__"]
+  ) {
+  border-radius: var(--pm-radius) !important;
+  transition: background 0.18s ease;
+}
+html[data-pm="on"]
+  :is(
+    [class*="CommonTrack_root__"],
+    [class*="AlbumCard_root__"],
+    [class*="PlaylistCard_root__"],
+    [class*="TrackCard_root__"]
+  ):hover {
+  background: #ffffff10 !important;
+}
+html[data-pm="on"]
+  :is(
+    [class*="AlbumCard_root__"],
+    [class*="PlaylistCard_root__"],
+    [class*="PlayerBar_root__"]
+  )
+  img {
+  border-radius: var(--pm-radius) !important;
+}
+html[data-pm="on"] :is(input[type="search"], [role="searchbox"]) {
+  background: #19191c !important;
+  color: white !important;
+  border-radius: var(--pm-radius);
+}
+html[data-pm="on"] :focus-visible {
+  outline-color: white !important;
+}
+html[data-pm-font="system"] body,
+html[data-pm-font="system"] body * {
+  --ym-font-heading: var(--pm-font), sans-serif !important;
+  --ym-font-text: var(--pm-font), sans-serif !important;
+}
+html[data-pm-mono="true"]
+  :is(main, [class*="PlayerBar_root__"], [class*="NavbarDesktop_root__"])
+  img {
+  filter: grayscale(1);
+}
+html[data-pm-mono="true"] img:hover {
+  filter: none !important;
+}
+html[data-pm-still="true"] body * {
+  transition-duration: 0s !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+#pm-launch,
+#pm-settings {
+  font:
+    14px/1.45 "Segoe UI",
+    sans-serif;
+  color: white;
+  -webkit-app-region: no-drag;
+  letter-spacing: normal;
+}
+#pm-launch {
+  position: fixed;
+  right: 18px;
+  bottom: 110px;
+  border: 1px solid #ffffff40;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  cursor: pointer;
+  background: #000 url("/proximity/icon.png") center/cover;
+  z-index: 9999;
+  box-shadow: 0 6px 20px #0007;
+}
+#pm-launch:hover {
+  border-color: white;
+}
+#pm-settings {
+  margin: auto;
+  padding: 24px;
+  width: min(390px, 85vw);
+  max-height: 85vh;
+  overflow: auto;
+  background: linear-gradient(145deg, #1d1d21, #0c0c0e 55%);
+  border: 1px solid #ffffff24;
+  border-radius: 24px;
+  box-shadow: 0 20px 85px #000a;
+}
+#pm-settings::backdrop {
+  background: #0009;
+  backdrop-filter: blur(8px);
+}
+#pm-settings :is(header, footer, label) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#pm-settings header {
+  margin-bottom: 20px;
+}
+#pm-settings img {
+  border-radius: 15px;
+  width: 54px;
+  height: 54px;
+}
+#pm-settings strong {
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+#pm-settings header div {
+  flex: 1;
+}
+#pm-settings small {
+  display: block;
+  color: #a8a8b1;
+  font-size: 12px;
+}
+#pm-settings label {
+  min-height: 48px;
+  border-bottom: 1px solid #ffffff12;
+  cursor: pointer;
+}
+#pm-settings input {
+  accent-color: white;
+  width: 110px;
+  cursor: pointer;
+}
+#pm-settings input[type="checkbox"] {
+  appearance: none;
+  width: 38px;
+  height: 22px;
+  border-radius: 22px;
+  background: #414147;
+  padding: 3px;
+  box-sizing: border-box;
+}
+#pm-settings input[type="checkbox"]::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border-radius: 50%;
+}
+#pm-settings input:checked {
+  background: white;
+}
+#pm-settings input:checked::before {
+  background: black;
+  transform: translateX(16px);
+}
+#pm-settings button {
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 22px;
+  color: white;
+  background: #ffffff14;
+  padding: 9px 16px;
+}
+#pm-settings button:hover {
+  background: #ffffff26;
+}
+#pm-settings footer {
+  margin-top: 22px;
+}
+#pm-settings button:last-child {
+  color: black;
+  background: white;
+}
+html[data-pm-large="true"]
+  :is(
+    [class*="CommonTrack_root__"],
+    [class*="PlayerBarDesktopWithBackgroundProgressBar_info__"],
+    [class*="Meta_root__"]
+  ) {
+  --ym-font-size-label-m: 17px !important;
+  --ym-font-size-label-s: 15px !important;
+  --ym-font-size-label-xs: 14px !important;
+}
+html[data-pm="on"] [class*="PlayerBarDesktopWithBackgroundProgressBar_root__"] {
+  background-color: #111114 !important;
+  border-radius: var(--pm-radius);
+}
+html[data-pm="on"]
+  [class*="PlayerBarDesktopWithBackgroundProgressBar_thumb__"] {
+  background: white !important;
+}
+
+#pm-settings select {
+  color: white;
+  background: #242427;
+  border: 1px solid #444;
+  border-radius: 10px;
+  padding: 7px 10px;
+}

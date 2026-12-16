@@ -1,0 +1,58 @@
+{
+  "name": "proximity-music-installer",
+  "version": "0.6.0",
+  "private": true,
+  "description": "ProximityMusic • Установщик",
+  "author": "ProximityDevProject",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node build.cjs",
+    "check": "tsc --noEmit",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "win": "npm run build && electron-builder --win portable --x64 --publish never"
+  },
+  "build": {
+    "appId": "dev.proximity.music.setup",
+    "productName": "ProximityMusic",
+    "directories": {
+      "output": "out"
+    },
+    "files": [
+      "dist/**",
+      "installer/**",
+      "ui/**",
+      "icon.png",
+      "icon.ico",
+      "LICENSE"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/7zip-bin/win/x64/7za.exe",
+        "to": "7za.exe"
+      }
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "artifactName": "ProximityMusic-Mod.exe",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "splashImage": null
+    },
+    "asar": false
+  },
+  "devDependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@types/node": "22.19.1",
+    "7zip-bin": "5.2.0",
+    "asar": "3.2.0",
+    "electron": "38.2.2",
+    "electron-builder": "26.0.12",
+    "esbuild": "0.25.12",
+    "playwright": "1.56.1",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  },
+  "repository": "https://github.com/ProximityDevProject/ProximityMusic.git"
+}
